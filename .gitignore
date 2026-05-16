@@ -1,0 +1,39 @@
+# ─── Secrets ─────────────────────────────────────────────────
+.env
+*.env.local
+
+# ─── Maven ───────────────────────────────────────────────────
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+# ─── IDE ─────────────────────────────────────────────────────
+.idea/
+*.iml
+*.iws
+.project
+.classpath
+.settings/
+*.eclipse
+
+# ─── OS ──────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ─── Docker volumes ──────────────────────────────────────────
+infrastructure/postgres/data/
+infrastructure/redis/data/
+infrastructure/rabbitmq/data/
+infrastructure/grafana/data/
+
+# ─── Logs ────────────────────────────────────────────────────
+*.log
+logs/
+
+# ─── k6 resultados ───────────────────────────────────────────
+infrastructure/k6/results/
+
+.vscode/
+.claude/
+.fake

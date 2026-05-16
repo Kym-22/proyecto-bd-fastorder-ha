@@ -1,0 +1,178 @@
+groups:
+
+  # ─── CRÍTICO — page inmediato ────────────────────────────────────────────────
+  # Estos alertas indican riesgo de inconsistencia o pérdida de mensajes.
+  - name: inventory-service-critical
+    interval: 30s
+    rules:
+
+      # Tasa de fallos de reserva superior a 5/min durante 2 minutos.
+      # ¿Qué indica? Lock timeouts persistentes o errores de DB — los mensajes
+      # van a DLQ y el stock no se reserva → pedidos quedan sin confirmar.
+      - alert: InventoryHighReservationFailureRate
+        expr: |
+          sum(rate(inventory_stock_reservation_failures_total[5m])) * 60 > 5
+        for: 2m
+        labels:
+          severity: critical
+          service: inventory-service
+        annotations:
+          summary: "Alta tasa de fallos de reserva de stock"
+          description: >
+            Fallos de reserva > 5/min durante 2 minutos.
+            Razones: {{ $labels.reason }}.
+            Verificar: Redis (lock timeouts), PostgreSQL (OL conflicts), conexiones DB.
+          runbook: "Ver inventory_stock_reservation_failures_total{reason=X} para aislar causa."
+
+      # Lock timeouts en Redis > 5/min.
+      # ¿Qué indica? Redis lento, sobrecargado o caído. Con lock timeout, el mensaje
+      # no se procesa en este intento — el retry interceptor reintenta 3 veces y
+      # luego envía a DLQ. Stock sin reservar hasta intervención manual.
+      - alert: InventoryLockTimeoutsHigh
+        expr: |
+          rate(inventory_lock_timeouts_total[5m]) * 60 > 5
+        for: 1m
+        labels:
+          severity: critical
+          service: inventory-service
+        annotations:
+          summary: "Lock timeouts de Redis > 5/min"
+          description: >
+            Timeouts al adquirir locks Redis > 5/minuto.
+            Esto indica contención severa en Redis o Redis lento/caído.
+            Los mensajes fallan y van a DLQ tras 3 reintentos.
+          runbook: "Verificar redis-cli ping, latencia, y memoria. Revisar DLQ dlq.inventory-service.order.created."
+
+      # Backlog del outbox > 500 eventos pendientes durante 5 minutos.
+      # ¿Qué indica? El relay scheduler no puede publicar a RabbitMQ (caído?) o está
+      # saturado. Los eventos stock.reserved/insufficient no llegan a kitchen-service
+      # ni notification-service → pedidos en limbo en la Saga.
+      - alert: InventoryOutboxBacklogHigh
+        expr: |
+          inventory_outbox_pending_count > 500
+        for: 5m
+        labels:
+          severity: critical
+          service: inventory-service
+        annotations:
+          summary: "Backlog del outbox > 500 eventos"
+          description: >
+            El outbox acumula más de 500 eventos PENDING durante 5 minutos.
+            El relay scheduler no puede alcanzar el ritmo de producción.
+            RabbitMQ puede estar caído, lento o con memoria saturada.
+          runbook: "Verificar RabbitMQ management UI. Revisar inventory_outbox_relay_duration para cuellos de botella."
+
+      # Conflictos Optimistic Lock > 10/min — alta contención DB.
+      # ¿Qué indica? Múltiples instancias o threads compiten por los mismos
+      # InventoryItem simultáneamente (items muy populares). Los conflictos son
+      # retryables pero degradan el throughput y pueden llevar a DLQ bajo carga.
+      - alert: InventoryOptimisticLockConflictsHigh
+        expr: |
+          rate(inventory_optimistic_lock_conflicts_total[5m]) * 60 > 10
+        for: 2m
+        labels:
+          severity: critical
+          service: inventory-service
+        annotations:
+          summary: "Conflictos Optimistic Lock > 10/min"
+          description: >
+            Alta contención en la DB — múltiples transacciones intentan modificar
+            los mismos InventoryItem simultáneamente.
+            Los conflictos son retryables pero indican saturación del sistema.
+          runbook: "Revisar items más demandados. Considerar aumentar el leaseTime de Redis locks para reducir colisiones."
+
+  # ─── WARNING — notificar, no despertar ──────────────────────────────────────
+  # Degradación de rendimiento que puede escalar a crítico si no se atiende.
+  - name: inventory-service-warning
+    interval: 1m
+    rules:
+
+      # Latencia p99 > 5 segundos — SLO violado.
+      # ¿Qué indica? El procesamiento end-to-end (lock + DB + outbox) es muy lento.
+      # Puede ser Redis lento (ver inventory_lock_wait_time p95), DB lenta
+      # (ver hikaricp_connections_pending), o concurrencia alta.
+      - alert: InventoryHighP99Latency
+        expr: |
+          histogram_quantile(0.99,
+            rate(inventory_processing_time_seconds_bucket[5m])
+          ) > 5
+        for: 3m
+        labels:
+          severity: warning
+          service: inventory-service
+        annotations:
+          summary: "Latencia p99 de procesamiento > 5s"
+          description: >
+            El percentil 99 de inventory_processing_time supera 5 segundos.
+            SLO violado. Verificar: inventory_lock_wait_time (Redis) e
+            hikaricp_connections_pending (pool DB saturado).
+          runbook: "Comparar inventory_lock_wait_time p95 vs inventory_processing_time p99 para aislar si el cuello es Redis o DB."
+
+      # Eventos del outbox marcados FAILED > 1/min — pérdida de mensajes.
+      # ¿Qué indica? RabbitMQ rechaza mensajes o los timeouts exceden MAX_RETRY_COUNT.
+      # Los eventos FAILED no se publican → los servicios downstream no reciben
+      # stock.reserved/insufficient → Saga incompleta.
+      - alert: InventoryOutboxEventsFailingHigh
+        expr: |
+          rate(inventory_outbox_failed_total[5m]) * 60 > 1
+        for: 5m
+        labels:
+          severity: warning
+          service: inventory-service
+        annotations:
+          summary: "Eventos del outbox FAILED > 1/min"
+          description: >
+            Eventos del outbox alcanzan MAX_RETRY_COUNT > 1 por minuto.
+            Estos eventos se marcan FAILED y NO se publican — se requiere intervención manual.
+          runbook: "Consultar SELECT * FROM outbox_events WHERE status='FAILED' ORDER BY created_at DESC LIMIT 20;"
+
+      # Lock wait p95 > 2 segundos.
+      # ¿Qué indica? Redis tiene alta latencia. Con locks de 3s timeout, p95 > 2s
+      # significa que el 5% superior de pedidos está a punto de fallar por timeout.
+      - alert: InventoryLockWaitHigh
+        expr: |
+          histogram_quantile(0.95,
+            rate(inventory_lock_wait_time_seconds_bucket[5m])
+          ) > 2
+        for: 3m
+        labels:
+          severity: warning
+          service: inventory-service
+        annotations:
+          summary: "Lock wait p95 > 2s — Redis bajo presión"
+          description: >
+            El percentil 95 del tiempo de espera de lock Redis supera 2 segundos.
+            Con un timeout de 3s, el 5% superior está en riesgo de lock timeout.
+          runbook: "Verificar latencia Redis con redis-cli --latency. Revisar memory usage y conexiones activas."
+
+      # Fallo de publicación RabbitMQ > 2/min (acumula en outbox pero retrasa Saga).
+      - alert: InventoryRabbitMqPublishFailuresHigh
+        expr: |
+          rate(rabbitmq_publish_failures_total{service="inventory"}[5m]) * 60 > 2
+        for: 3m
+        labels:
+          severity: warning
+          service: inventory-service
+        annotations:
+          summary: "Fallos de publicación RabbitMQ > 2/min"
+          description: >
+            El OutboxRelayScheduler falla al publicar > 2 eventos/minuto.
+            Los eventos permanecen PENDING y se reintentarán, pero la latencia de la
+            Saga aumenta. Verificar conectividad con RabbitMQ.
+          runbook: "Verificar RabbitMQ management UI, conexiones activas y memory alarm."
+
+      # Tasa de retry AMQP alta — los consumers están re-intentando mensajes frecuentemente.
+      - alert: InventoryHighRetryRate
+        expr: |
+          rate(inventory_retry_count_total[5m]) * 60 > 10
+        for: 5m
+        labels:
+          severity: warning
+          service: inventory-service
+        annotations:
+          summary: "Tasa de reintento AMQP > 10/min"
+          description: >
+            Los consumers de inventory-service reintentan mensajes > 10 veces/minuto.
+            Cada reintento ocupa un thread durante el backoff (500ms-2s).
+            Indica inestabilidad persistente en Redis o DB.
+          runbook: "Verificar logs de inventory-service para el tipo de error. Correlacionar con inventory_lock_timeouts_total y inventory_optimistic_lock_conflicts_total."

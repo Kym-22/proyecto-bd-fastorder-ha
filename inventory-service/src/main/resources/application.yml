@@ -1,0 +1,170 @@
+spring:
+  application:
+    name: inventory-service
+  profiles:
+    active: local
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    open-in-view: false          # CRÍTICO: previene el "open session in view" anti-pattern
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        jdbc:
+          batch_size: 50         # Hibernate batch INSERT/UPDATE — reduce round-trips a DB
+          fetch_size: 50         # Fetch size para ResultSets grandes
+        order_inserts: true      # Agrupa inserts del mismo tipo para máximo aprovechamiento del batch
+        order_updates: true      # Agrupa updates del mismo tipo
+        generate_statistics: false  # Deshabilitar en producción (overhead)
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    validate-on-migrate: true
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s   # Graceful shutdown: espera 30s para que los listeners terminen
+
+server:
+  port: 8083
+  shutdown: graceful
+  tomcat:
+    threads:
+      max: 50
+      min-spare: 10
+    connection-timeout: 5000ms
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,env,flyway,loggers,threaddump,heapdump
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        inventory_processing_time: true
+        inventory_lock_wait_time: true
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+# ─── Tuning recomendado para 50k req/hora ─────────────────────────────────────
+# Bottleneck analysis:
+#   (1) DB connection pool — si es muy pequeño, threads esperan conexión
+#   (2) RabbitMQ prefetch + concurrent consumers — afecta throughput por instancia
+#   (3) Redis connection pool — si Redisson es el cuello
+# Formula aproximada de pool size: (concurrent_consumers * instancias) + buffer
+# Ejemplo: 3 consumers * 3 instancias = 9 → pool = 12 conexiones
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+
+  datasource:
+    url: jdbc:postgresql://localhost:5434/inventory_db
+    username: inventory_user
+    password: ${PG_INVENTORY_PASSWORD:inventory_secret_2024}
+    hikari:
+      # Pool de conexiones local — menor para no saturar Postgres en dev
+      maximum-pool-size: 8
+      minimum-idle: 3
+      connection-timeout: 30000           # 30s — tiempo máximo esperando una conexión del pool
+      idle-timeout: 600000                # 10min — una conexión idle se cierra después de 10min
+      max-lifetime: 1800000              # 30min — máximo tiempo de vida de una conexión
+      leak-detection-threshold: 60000    # Warning si una conexión es retenida > 60s (detecta TX largas)
+      pool-name: HikariPool-inventory-local
+      # Propiedades de PostgreSQL para monitoreo
+      data-source-properties:
+        ApplicationName: inventory-service-local
+        reWriteBatchedInserts: true       # Optimización PostgreSQL para batch inserts
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: ${REDIS_PASSWORD:redis_secret_2024}
+
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: ${RABBITMQ_USER:fastorder}
+    password: ${RABBITMQ_PASSWORD:rabbitmq_secret_2024}
+    virtual-host: fastorder
+    listener:
+      simple:
+        acknowledge-mode: auto
+        default-requeue-rejected: false
+        prefetch: 3                       # Bajo prefetch → distribución equitativa entre instancias
+        concurrency: 2                    # 2 consumers paralelos por queue en esta instancia
+        max-concurrency: 5                # Escala hasta 5 bajo carga
+        idle-event-interval: 60000        # Log si un consumer está idle > 60s
+
+logging:
+  level:
+    com.fastorder.inventory: DEBUG
+
+---
+spring:
+  config:
+    activate:
+      on-profile: docker
+
+  datasource:
+    url: jdbc:postgresql://postgres-inventory:5432/inventory_db
+    username: inventory_user
+    password: ${PG_INVENTORY_PASSWORD}
+    hikari:
+      # ─── Fórmula: 3 consumers * N instancias + buffer ────────────────────
+      # Para 3 instancias con 3 consumers c/u: (3*3) + 4 = 13 → usar 15
+      maximum-pool-size: 15
+      minimum-idle: 5
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      leak-detection-threshold: 30000     # Más estricto en producción (30s)
+      pool-name: HikariPool-inventory
+      data-source-properties:
+        ApplicationName: inventory-service
+        reWriteBatchedInserts: true
+
+  data:
+    redis:
+      host: redis
+      port: 6379
+      password: ${REDIS_PASSWORD}
+
+  rabbitmq:
+    host: rabbitmq
+    port: 5672
+    username: ${RABBITMQ_USER}
+    password: ${RABBITMQ_PASSWORD}
+    virtual-host: fastorder
+    listener:
+      simple:
+        acknowledge-mode: auto
+        default-requeue-rejected: false
+        prefetch: 3                       # CRÍTICO: bajo prefetch para fair dispatch en multi-instancia
+        concurrency: 3                    # 3 consumers paralelos por queue en esta instancia
+        max-concurrency: 10               # Escala hasta 10 bajo pico de carga
+        idle-event-interval: 60000
+
+logging:
+  level:
+    com.fastorder.inventory: INFO

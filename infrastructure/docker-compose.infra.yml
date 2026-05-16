@@ -1,0 +1,182 @@
+name: fastorder-ha
+
+networks:
+  fastorder-net:
+    driver: bridge
+
+volumes:
+  pg-menu-data:
+  pg-order-data:
+  pg-inventory-data:
+  pg-kitchen-data:
+  pg-notification-data:
+  redis-data:
+  rabbitmq-data:
+
+services:
+
+  # ─── PostgreSQL — menu-service ────────────────────────────────────────────
+  postgres-menu:
+    image: postgres:16-alpine
+    container_name: pg-menu
+    environment:
+      POSTGRES_DB: menu_db
+      POSTGRES_USER: menu_user
+      POSTGRES_PASSWORD: ${PG_MENU_PASSWORD}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    volumes:
+      - pg-menu-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks: [fastorder-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U menu_user -d menu_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  # ─── PostgreSQL — order-service ───────────────────────────────────────────
+  postgres-order:
+    image: postgres:16-alpine
+    container_name: pg-order
+    environment:
+      POSTGRES_DB: order_db
+      POSTGRES_USER: order_user
+      POSTGRES_PASSWORD: ${PG_ORDER_PASSWORD}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    volumes:
+      - pg-order-data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    networks: [fastorder-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U order_user -d order_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  # ─── PostgreSQL — inventory-service ───────────────────────────────────────
+  postgres-inventory:
+    image: postgres:16-alpine
+    container_name: pg-inventory
+    environment:
+      POSTGRES_DB: inventory_db
+      POSTGRES_USER: inventory_user
+      POSTGRES_PASSWORD: ${PG_INVENTORY_PASSWORD}
+    volumes:
+      - pg-inventory-data:/var/lib/postgresql/data
+    ports:
+      - "5434:5432"
+    networks: [fastorder-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventory_user -d inventory_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  # ─── PostgreSQL — kitchen-service ─────────────────────────────────────────
+  postgres-kitchen:
+    image: postgres:16-alpine
+    container_name: pg-kitchen
+    environment:
+      POSTGRES_DB: kitchen_db
+      POSTGRES_USER: kitchen_user
+      POSTGRES_PASSWORD: ${PG_KITCHEN_PASSWORD}
+    volumes:
+      - pg-kitchen-data:/var/lib/postgresql/data
+    ports:
+      - "5435:5432"
+    networks: [fastorder-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kitchen_user -d kitchen_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  # ─── PostgreSQL — notification-service ────────────────────────────────────
+  postgres-notification:
+    image: postgres:16-alpine
+    container_name: pg-notification
+    environment:
+      POSTGRES_DB: notification_db
+      POSTGRES_USER: notification_user
+      POSTGRES_PASSWORD: ${PG_NOTIFICATION_PASSWORD}
+    volumes:
+      - pg-notification-data:/var/lib/postgresql/data
+    ports:
+      - "5436:5432"
+    networks: [fastorder-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notification_user -d notification_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  # ─── Redis ────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7.2-alpine
+    container_name: fastorder-redis
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD}
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+      --appendfsync everysec
+    volumes:
+      - redis-data:/data
+    ports:
+      - "6379:6379"
+    networks: [fastorder-net]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ─── RabbitMQ ─────────────────────────────────────────────────────────────
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: fastorder-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+      RABBITMQ_DEFAULT_VHOST: fastorder
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+      - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+    ports:
+      - "5672:5672"
+      - "15672:15672"      # Management UI — http://localhost:15672
+      - "15692:15692"      # Prometheus metrics — http://localhost:15692/metrics
+    networks: [fastorder-net]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_port_connectivity"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  # ─── Mailhog — SMTP fake para desarrollo ──────────────────────────────────
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: fastorder-mailhog
+    ports:
+      - "1025:1025"      # SMTP — usado por notification-service
+      - "8025:8025"      # Web UI — http://localhost:8025
+    networks: [fastorder-net]
+    restart: unless-stopped

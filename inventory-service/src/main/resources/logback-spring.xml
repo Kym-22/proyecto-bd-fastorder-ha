@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+
+    <springProperty scope="context" name="appName"
+                    source="spring.application.name" defaultValue="inventory-service"/>
+    <springProperty scope="context" name="activeProfile"
+                    source="spring.profiles.active"  defaultValue="local"/>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         PERFIL LOCAL — Logs legibles en consola para desarrollo
+         MDC context: correlationId | orderId | eventId visibles en cada línea
+    ═══════════════════════════════════════════════════════════════════════════ -->
+    <springProfile name="local,default">
+
+        <appender name="CONSOLE_PLAIN" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder>
+                <pattern>%d{HH:mm:ss.SSS} %highlight(%-5level) [%thread] [%cyan(%X{correlationId:-?})|%magenta(%X{orderId:-?})|%yellow(%X{eventId:-?})] %logger{40} — %msg%n</pattern>
+                <charset>UTF-8</charset>
+            </encoder>
+        </appender>
+
+        <root level="INFO">
+            <appender-ref ref="CONSOLE_PLAIN"/>
+        </root>
+
+        <logger name="com.fastorder.inventory"        level="DEBUG" additivity="false">
+            <appender-ref ref="CONSOLE_PLAIN"/>
+        </logger>
+
+        <!-- SQL visible solo en local para depuración de queries lentas -->
+        <logger name="org.hibernate.SQL"              level="DEBUG"/>
+        <logger name="org.hibernate.type.descriptor.sql" level="TRACE"/>
+        <logger name="com.zaxxer.hikari"              level="INFO"/>
+        <logger name="org.springframework.amqp"       level="WARN"/>
+        <logger name="org.redisson"                   level="WARN"/>
+
+    </springProfile>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         PERFIL DOCKER / KUBERNETES — JSON estructurado para ELK / Loki / CloudWatch
+         Cada log es un JSON con todos los campos MDC como campos de primer nivel,
+         lo que permite filtros eficientes: correlationId, orderId, eventId.
+
+         Ejemplo de output:
+         {
+           "@timestamp": "2024-01-15T12:30:45.123Z",
+           "level": "WARN",
+           "message": "stock.insufficient: orderId=abc-123",
+           "logger": "c.f.i.a.s.StockReservationService",
+           "service": "inventory-service",
+           "env": "docker",
+           "correlationId": "req-xyz-789",
+           "orderId": "abc-123",
+           "eventId": "evt-456",
+           "consumerQueue": "inventory-service.order.created"
+         }
+    ═══════════════════════════════════════════════════════════════════════════ -->
+    <springProfile name="docker,kubernetes">
+
+        <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+
+                <customFields>{"service":"${appName}","env":"${activeProfile}"}</customFields>
+
+                <fieldNames>
+                    <timestamp>@timestamp</timestamp>
+                    <version>[ignore]</version>
+                    <message>message</message>
+                    <logger>logger</logger>
+                    <thread>thread</thread>
+                    <level>level</level>
+                    <levelValue>[ignore]</levelValue>
+                </fieldNames>
+
+                <!-- Campos MDC como campos de primer nivel — permite indexación eficiente -->
+                <includeMdcKeyName>correlationId</includeMdcKeyName>
+                <includeMdcKeyName>orderId</includeMdcKeyName>
+                <includeMdcKeyName>eventId</includeMdcKeyName>
+                <includeMdcKeyName>menuItemId</includeMdcKeyName>
+                <includeMdcKeyName>consumerQueue</includeMdcKeyName>
+
+                <includeCallerData>false</includeCallerData>
+
+                <throwableConverter class="net.logstash.logback.stacktrace.ShortenedThrowableConverter">
+                    <maxDepthPerCause>10</maxDepthPerCause>
+                    <shortenedClassNameLength>20</shortenedClassNameLength>
+                    <exclude>sun\.reflect\..*</exclude>
+                    <exclude>java\.lang\.reflect\..*</exclude>
+                </throwableConverter>
+
+            </encoder>
+        </appender>
+
+        <root level="INFO">
+            <appender-ref ref="CONSOLE_JSON"/>
+        </root>
+
+        <logger name="com.fastorder.inventory"   level="INFO"/>
+        <logger name="org.springframework.amqp"  level="WARN"/>
+        <logger name="org.hibernate.SQL"          level="WARN"/>
+        <logger name="com.zaxxer.hikari"          level="WARN"/>
+        <logger name="org.redisson"               level="WARN"/>
+        <logger name="org.flywaydb"               level="INFO"/>
+
+    </springProfile>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         PERFIL TEST — Mínimo ruido, solo lo relevante del código propio
+    ═══════════════════════════════════════════════════════════════════════════ -->
+    <springProfile name="test">
+
+        <appender name="CONSOLE_TEST" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder>
+                <pattern>%d{HH:mm:ss} %-5level [%X{correlationId:-?}] %logger{30} — %msg%n</pattern>
+            </encoder>
+        </appender>
+
+        <root level="WARN">
+            <appender-ref ref="CONSOLE_TEST"/>
+        </root>
+
+        <logger name="com.fastorder.inventory"   level="INFO"  additivity="false">
+            <appender-ref ref="CONSOLE_TEST"/>
+        </logger>
+        <logger name="org.flywaydb"              level="WARN"/>
+        <logger name="org.testcontainers"        level="WARN"/>
+        <logger name="com.github.dockerjava"     level="WARN"/>
+
+    </springProfile>
+
+</configuration>

@@ -1,0 +1,56 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: fastorder-ha
+    environment: docker
+
+rule_files:
+  - "rules/inventory-service-alerts.yml"
+
+scrape_configs:
+
+  # ─── API Gateway ───────────────────────────────────────────────────────────
+  - job_name: api-gateway
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["api-gateway:8080"]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+        replacement: api-gateway
+
+  # ─── Menu Service ──────────────────────────────────────────────────────────
+  - job_name: menu-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["menu-service:8081"]
+
+  # ─── Order Service ─────────────────────────────────────────────────────────
+  - job_name: order-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["order-service:8082"]
+
+  # ─── Inventory Service ─────────────────────────────────────────────────────
+  - job_name: inventory-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["inventory-service:8083"]
+
+  # ─── Kitchen Service ───────────────────────────────────────────────────────
+  - job_name: kitchen-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["kitchen-service:8084"]
+
+  # ─── Notification Service ──────────────────────────────────────────────────
+  - job_name: notification-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["notification-service:8085"]
+
+  # ─── RabbitMQ (via management plugin) ─────────────────────────────────────
+  - job_name: rabbitmq
+    static_configs:
+      - targets: ["rabbitmq:15692"]   # RabbitMQ Prometheus plugin port

@@ -1,0 +1,179 @@
+{
+  "vhosts": [
+    { "name": "fastorder" }
+  ],
+  "exchanges": [
+    {
+      "name": "fastorder.events",
+      "vhost": "fastorder",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "fastorder.dlx",
+      "vhost": "fastorder",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "order-service.stock.reserved",
+      "vhost": "fastorder",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "fastorder.dlx",
+        "x-dead-letter-routing-key": "dlq.order-service.stock.reserved",
+        "x-message-ttl": 86400000
+      }
+    },
+    {
+      "name": "order-service.stock.insufficient",
+      "vhost": "fastorder",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "fastorder.dlx",
+        "x-dead-letter-routing-key": "dlq.order-service.stock.insufficient",
+        "x-message-ttl": 86400000
+      }
+    },
+    {
+      "name": "order-service.kitchen.ticket.created",
+      "vhost": "fastorder",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "fastorder.dlx",
+        "x-dead-letter-routing-key": "dlq.order-service.kitchen.ticket.created",
+        "x-message-ttl": 86400000
+      }
+    },
+    {
+      "name": "order-service.order.ready",
+      "vhost": "fastorder",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "fastorder.dlx",
+        "x-dead-letter-routing-key": "dlq.order-service.order.ready",
+        "x-message-ttl": 86400000
+      }
+    },
+    {
+      "name": "inventory-service.order.created",
+      "vhost": "fastorder",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "fastorder.dlx",
+        "x-dead-letter-routing-key": "dlq.inventory-service.order.created",
+        "x-message-ttl": 86400000
+      }
+    },
+    {
+      "name": "inventory-service.order.cancelled",
+      "vhost": "fastorder",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "fastorder.dlx",
+        "x-dead-letter-routing-key": "dlq.inventory-service.order.cancelled",
+        "x-message-ttl": 86400000
+      }
+    },
+    {
+      "name": "kitchen-service.order.confirmed",
+      "vhost": "fastorder",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "fastorder.dlx",
+        "x-dead-letter-routing-key": "dlq.kitchen-service.order.confirmed",
+        "x-message-ttl": 86400000
+      }
+    },
+    {
+      "name": "notification-service.all-events",
+      "vhost": "fastorder",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "fastorder.dlx",
+        "x-dead-letter-routing-key": "dlq.notification-service.all-events",
+        "x-message-ttl": 86400000
+      }
+    },
+    {
+      "name": "dlq.order-service.stock.reserved",
+      "vhost": "fastorder",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "dlq.order-service.stock.insufficient",
+      "vhost": "fastorder",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "dlq.order-service.kitchen.ticket.created",
+      "vhost": "fastorder",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "dlq.order-service.order.ready",
+      "vhost": "fastorder",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "dlq.inventory-service.order.created",
+      "vhost": "fastorder",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "dlq.inventory-service.order.cancelled",
+      "vhost": "fastorder",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "dlq.kitchen-service.order.confirmed",
+      "vhost": "fastorder",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "dlq.notification-service.all-events",
+      "vhost": "fastorder",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    }
+  ],
+  "bindings": [
+    { "source": "fastorder.events", "vhost": "fastorder", "destination": "order-service.stock.reserved",         "destination_type": "queue", "routing_key": "stock.reserved",      "arguments": {} },
+    { "source": "fastorder.events", "vhost": "fastorder", "destination": "order-service.stock.insufficient",     "destination_type": "queue", "routing_key": "stock.insufficient",  "arguments": {} },
+    { "source": "fastorder.events", "vhost": "fastorder", "destination": "order-service.kitchen.ticket.created", "destination_type": "queue", "routing_key": "kitchen.ticket.created", "arguments": {} },
+    { "source": "fastorder.events", "vhost": "fastorder", "destination": "order-service.order.ready",            "destination_type": "queue", "routing_key": "order.ready",         "arguments": {} },
+    { "source": "fastorder.events", "vhost": "fastorder", "destination": "inventory-service.order.created",      "destination_type": "queue", "routing_key": "order.created",       "arguments": {} },
+    { "source": "fastorder.events", "vhost": "fastorder", "destination": "inventory-service.order.cancelled",    "destination_type": "queue", "routing_key": "order.cancelled",     "arguments": {} },
+    { "source": "fastorder.events", "vhost": "fastorder", "destination": "kitchen-service.order.confirmed",      "destination_type": "queue", "routing_key": "order.confirmed",     "arguments": {} },
+    { "source": "fastorder.events", "vhost": "fastorder", "destination": "notification-service.all-events",      "destination_type": "queue", "routing_key": "#",                   "arguments": {} }
+  ]
+}

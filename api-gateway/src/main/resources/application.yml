@@ -1,0 +1,180 @@
+spring:
+  application:
+    name: api-gateway
+  profiles:
+    active: local
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+# ─── Rutas del Gateway ───────────────────────────────────────────────────────
+  cloud:
+    gateway:
+      # Prefijo de rutas preservado — los microservicios reciben el path completo
+      routes:
+        - id: menu-service
+          uri: ${MENU_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/v1/menu/**,/api/v1/categories/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: menu-cb
+                fallbackUri: forward:/fallback
+            - name: Retry
+              args:
+                retries: 2
+                statuses:
+                  - SERVICE_UNAVAILABLE
+                  - GATEWAY_TIMEOUT
+
+        - id: order-service
+          uri: ${ORDER_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/v1/orders/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: order-cb
+                fallbackUri: forward:/fallback
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 50
+                redis-rate-limiter.burstCapacity: 100
+                redis-rate-limiter.requestedTokens: 1
+
+        - id: inventory-service
+          uri: ${INVENTORY_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/api/v1/inventory/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: inventory-cb
+                fallbackUri: forward:/fallback
+
+        - id: kitchen-service
+          uri: ${KITCHEN_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/v1/kitchen/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: kitchen-cb
+                fallbackUri: forward:/fallback
+
+        - id: notification-service
+          uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
+          predicates:
+            - Path=/api/v1/notifications/**
+
+      # Filtros globales aplicados a TODAS las rutas
+      default-filters:
+        - AddResponseHeader=X-Gateway, FastOrder-HA
+
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins:
+              - "*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowedHeaders:
+              - "*"
+            exposedHeaders:
+              - X-Correlation-Id
+              - X-Request-Id
+
+      # Timeouts globales
+      httpclient:
+        connect-timeout: 5000
+        response-timeout: 30s
+
+# ─── Resiliencia (Circuit Breaker) ───────────────────────────────────────────
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        failureRateThreshold: 50
+        slowCallDurationThreshold: 3s
+        slowCallRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+        slidingWindowSize: 10
+    instances:
+      menu-cb:
+        baseConfig: default
+      order-cb:
+        baseConfig: default
+        failureRateThreshold: 60   # órdenes toleran un poco más de latencia
+      inventory-cb:
+        baseConfig: default
+      kitchen-cb:
+        baseConfig: default
+
+# ─── Server ───────────────────────────────────────────────────────────────────
+server:
+  port: 8080
+  shutdown: graceful
+
+# ─── Actuator + Prometheus ───────────────────────────────────────────────────
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,gateway
+  endpoint:
+    health:
+      show-details: always
+    gateway:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+# ─── JWT ─────────────────────────────────────────────────────────────────────
+jwt:
+  secret: ${JWT_SECRET:fastorder_ha_super_secret_key_change_in_prod_2024!}
+  expiration-seconds: 3600
+
+# ─── Logging ─────────────────────────────────────────────────────────────────
+logging:
+  level:
+    com.fastorder: DEBUG
+    org.springframework.cloud.gateway: DEBUG
+
+---
+# ─── Perfil: local ───────────────────────────────────────────────────────────
+spring:
+  config:
+    activate:
+      on-profile: local
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: ${REDIS_PASSWORD:redis_secret_2024}
+
+---
+# ─── Perfil: docker ──────────────────────────────────────────────────────────
+spring:
+  config:
+    activate:
+      on-profile: docker
+  data:
+    redis:
+      host: redis
+      port: 6379
+      password: ${REDIS_PASSWORD}
+
+logging:
+  level:
+    com.fastorder: INFO
+    org.springframework.cloud.gateway: INFO

@@ -1,0 +1,120 @@
+spring:
+  application:
+    name: kitchen-service
+  profiles:
+    active: local
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+server:
+  port: 8084
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,env,flyway
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+# ─── Kitchen progression scheduler ─────────────────────────────────────────────
+kitchen:
+  progression:
+    capacity: 5                 # max tickets IN_PROGRESS simultáneos por instancia
+    preparation-minutes: 2      # minutos en IN_PROGRESS antes de auto-completar
+    advance-delay-ms: 5000      # cada 5s avanza tickets IN_QUEUE→IN_PROGRESS
+    complete-delay-ms: 10000    # cada 10s completa tickets IN_PROGRESS→COMPLETED
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: jdbc:postgresql://localhost:5435/kitchen_db
+    username: kitchen_user
+    password: ${PG_KITCHEN_PASSWORD:kitchen_secret_2024}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: ${RABBITMQ_USER:fastorder}
+    password: ${RABBITMQ_PASSWORD:rabbitmq_secret_2024}
+    virtual-host: fastorder
+    listener:
+      simple:
+        acknowledge-mode: auto
+        retry:
+          enabled: true
+          initial-interval: 500ms
+          max-attempts: 3
+          multiplier: 2.0
+        default-requeue-rejected: false
+
+logging:
+  level:
+    com.fastorder.kitchen: DEBUG
+
+---
+spring:
+  config:
+    activate:
+      on-profile: docker
+  datasource:
+    url: jdbc:postgresql://postgres-kitchen:5432/kitchen_db
+    username: kitchen_user
+    password: ${PG_KITCHEN_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  rabbitmq:
+    host: rabbitmq
+    port: 5672
+    username: ${RABBITMQ_USER}
+    password: ${RABBITMQ_PASSWORD}
+    virtual-host: fastorder
+    listener:
+      simple:
+        acknowledge-mode: auto
+        retry:
+          enabled: true
+          initial-interval: 500ms
+          max-attempts: 3
+          multiplier: 2.0
+        default-requeue-rejected: false
+
+logging:
+  level:
+    com.fastorder.kitchen: INFO

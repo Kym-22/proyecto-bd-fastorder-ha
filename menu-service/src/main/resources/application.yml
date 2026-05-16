@@ -1,0 +1,146 @@
+spring:
+  application:
+    name: menu-service
+  profiles:
+    active: local
+
+# ─── JPA compartido (ambos perfiles) ────────────────────────────────────────
+  jpa:
+    hibernate:
+      ddl-auto: validate        # Flyway gestiona el schema, Hibernate solo valida
+    show-sql: false
+    open-in-view: false         # Evita lazy loading fuera de transacciones
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        jdbc:
+          batch_size: 25
+        order_inserts: true
+        order_updates: true
+        format_sql: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    validate-on-migrate: true
+
+  cache:
+    type: redis
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+# ─── Server ──────────────────────────────────────────────────────────────────
+server:
+  port: 8081
+  shutdown: graceful
+  servlet:
+    context-path: /
+
+# ─── Actuator + Prometheus ───────────────────────────────────────────────────
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,env,flyway,caches,loggers
+  endpoint:
+    health:
+      show-details: always
+      show-components: always
+    caches:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  info:
+    env:
+      enabled: true
+
+# ─── Swagger ─────────────────────────────────────────────────────────────────
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+
+# ─── Info del servicio ───────────────────────────────────────────────────────
+info:
+  app:
+    name: ${spring.application.name}
+    version: 1.0.0
+    description: Servicio de gestión del menú con caché Redis
+
+---
+# ─── Perfil: local ───────────────────────────────────────────────────────────
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: jdbc:postgresql://localhost:5432/menu_db
+    username: menu_user
+    password: ${PG_MENU_PASSWORD:menu_secret_2024}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 30000
+      pool-name: HikariPool-menu-local
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: ${REDIS_PASSWORD:redis_secret_2024}
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 2
+          max-wait: -1ms
+
+logging:
+  level:
+    com.fastorder.menu: DEBUG
+    org.springframework.cache: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
+
+---
+# ─── Perfil: docker ──────────────────────────────────────────────────────────
+spring:
+  config:
+    activate:
+      on-profile: docker
+  datasource:
+    url: jdbc:postgresql://postgres-menu:5432/menu_db
+    username: menu_user
+    password: ${PG_MENU_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      pool-name: HikariPool-menu
+  data:
+    redis:
+      host: redis
+      port: 6379
+      password: ${REDIS_PASSWORD}
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 8
+          min-idle: 2
+
+logging:
+  level:
+    com.fastorder.menu: INFO
+    org.springframework: WARN
