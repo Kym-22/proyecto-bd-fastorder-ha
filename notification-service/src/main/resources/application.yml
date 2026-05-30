@@ -52,6 +52,7 @@ spring:
   config:
     activate:
       on-profile: local
+
   datasource:
     url: jdbc:postgresql://localhost:5436/notification_db
     username: notification_user
@@ -59,12 +60,13 @@ spring:
     hikari:
       maximum-pool-size: 5
       minimum-idle: 1
+
   rabbitmq:
     host: localhost
     port: 5672
-    username: ${RABBITMQ_USER:fastorder}
-    password: ${RABBITMQ_PASSWORD:rabbitmq_secret_2024}
-    virtual-host: fastorder
+    username: guest
+    password: guest
+    virtual-host: /
     listener:
       simple:
         acknowledge-mode: auto
@@ -74,6 +76,7 @@ spring:
           max-attempts: 3
           multiplier: 2.0
         default-requeue-rejected: false
+
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
@@ -94,6 +97,7 @@ spring:
   config:
     activate:
       on-profile: docker
+
   datasource:
     url: jdbc:postgresql://postgres-notification:5432/notification_db
     username: notification_user
@@ -101,12 +105,13 @@ spring:
     hikari:
       maximum-pool-size: 5
       minimum-idle: 1
+
   rabbitmq:
     host: rabbitmq
     port: 5672
-    username: ${RABBITMQ_USER}
-    password: ${RABBITMQ_PASSWORD}
-    virtual-host: fastorder
+    username: guest
+    password: guest
+    virtual-host: /
     listener:
       simple:
         acknowledge-mode: auto
@@ -116,6 +121,7 @@ spring:
           max-attempts: 3
           multiplier: 2.0
         default-requeue-rejected: false
+
   mail:
     host: ${MAIL_HOST:mailhog}
     port: ${MAIL_PORT:1025}

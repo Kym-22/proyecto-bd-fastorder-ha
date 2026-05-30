@@ -11,7 +11,7 @@ CREATE TABLE orders (
     customer_id      UUID           NOT NULL,
     status           VARCHAR(30)    NOT NULL DEFAULT 'PENDING',
     total_amount     NUMERIC(10, 2) NOT NULL CHECK (total_amount > 0),
-    currency         VARCHAR(3)     NOT NULL DEFAULT 'GTQ',
+    currency         CHAR(3)        NOT NULL DEFAULT 'GTQ',
     notes            TEXT,
     idempotency_key  VARCHAR(255)   NOT NULL,
     version          BIGINT         NOT NULL DEFAULT 0,
@@ -43,15 +43,15 @@ COMMENT ON COLUMN order_items.unit_price     IS 'Snapshot del precio al momento 
 
 -- ─── Outbox de eventos ────────────────────────────────────────────────────────
 CREATE TABLE outbox_events (
-    id              UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
-    aggregate_type  VARCHAR(50)  NOT NULL,
-    aggregate_id    UUID         NOT NULL,
+    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    aggregate_type  VARCHAR(50) NOT NULL,
+    aggregate_id    UUID        NOT NULL,
     event_type      VARCHAR(100) NOT NULL,
     routing_key     VARCHAR(100) NOT NULL,
-    payload         JSONB        NOT NULL,
-    status          VARCHAR(20)  NOT NULL DEFAULT 'PENDING',
-    retry_count     INTEGER      NOT NULL DEFAULT 0,
-    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    payload         JSONB       NOT NULL,
+    status          VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    retry_count     INTEGER     NOT NULL DEFAULT 0,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     published_at    TIMESTAMPTZ,
 
     CONSTRAINT chk_outbox_status CHECK (status IN ('PENDING', 'PUBLISHED', 'FAILED'))
@@ -60,18 +60,11 @@ CREATE TABLE outbox_events (
 COMMENT ON TABLE outbox_events IS 'Outbox Pattern — eventos a publicar en RabbitMQ de forma confiable';
 
 -- ─── Índices ─────────────────────────────────────────────────────────────────
-CREATE INDEX idx_orders_customer_id
-    ON orders (customer_id);
-
-CREATE INDEX idx_orders_status
-    ON orders (status);
-
-CREATE INDEX idx_order_items_order_id
-    ON order_items (order_id);
-
-CREATE INDEX idx_outbox_events_pending
-    ON outbox_events (created_at ASC)
-    WHERE status = 'PENDING';
+CREATE INDEX idx_orders_customer_id    ON orders (customer_id);
+CREATE INDEX idx_orders_status         ON orders (status);
+CREATE INDEX idx_order_items_order_id  ON order_items (order_id);
+-- Índice parcial: solo eventos PENDING (la mayoría se publicarán pronto)
+CREATE INDEX idx_outbox_events_pending ON outbox_events (created_at ASC) WHERE status = 'PENDING';
 
 -- ─── Trigger updated_at ──────────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION update_updated_at_column()

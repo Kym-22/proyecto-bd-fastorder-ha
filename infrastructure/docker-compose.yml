@@ -1,79 +1,10 @@
 name: fastorder-ha
 
-# ─── Incluye infraestructura base ─────────────────────────────────────────────
 include:
   - docker-compose.infra.yml
 
 services:
 
-  # ─── API Gateway ──────────────────────────────────────────────────────────
-  api-gateway:
-    build:
-      context: ..
-      dockerfile: api-gateway/Dockerfile
-    image: fastorder/api-gateway:latest
-    container_name: fastorder-gateway
-    ports:
-      - "8080:8080"
-    environment:
-      SPRING_PROFILES_ACTIVE: docker
-      JWT_SECRET: ${JWT_SECRET}
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
-      MENU_SERVICE_URL: http://menu-service:8081
-      ORDER_SERVICE_URL: http://order-service:8082
-      INVENTORY_SERVICE_URL: http://inventory-service:8083
-      KITCHEN_SERVICE_URL: http://kitchen-service:8084
-      NOTIFICATION_SERVICE_URL: http://notification-service:8085
-    depends_on:
-      redis:
-        condition: service_healthy
-    networks: [fastorder-net]
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/actuator/health"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 45s
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          cpus: "0.5"
-          memory: 512M
-
-  # ─── Menu Service ─────────────────────────────────────────────────────────
-  menu-service:
-    build:
-      context: ..
-      dockerfile: menu-service/Dockerfile
-    image: fastorder/menu-service:latest
-    container_name: fastorder-menu
-    ports:
-      - "8081:8081"
-    environment:
-      SPRING_PROFILES_ACTIVE: docker
-      PG_MENU_PASSWORD: ${PG_MENU_PASSWORD}
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
-    depends_on:
-      postgres-menu:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    networks: [fastorder-net]
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8081/actuator/health"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          cpus: "0.5"
-          memory: 512M
-
-  # ─── Order Service ────────────────────────────────────────────────────────
   order-service:
     build:
       context: ..
@@ -86,8 +17,10 @@ services:
       SPRING_PROFILES_ACTIVE: docker
       PG_ORDER_PASSWORD: ${PG_ORDER_PASSWORD}
       REDIS_PASSWORD: ${REDIS_PASSWORD}
-      RABBITMQ_USER: ${RABBITMQ_USER}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      SPRING_RABBITMQ_HOST: fastorder-rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: fastorder
+      SPRING_RABBITMQ_PASSWORD: fastorder
     depends_on:
       postgres-order:
         condition: service_healthy
@@ -95,13 +28,14 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    networks: [fastorder-net]
+    networks:
+      - fastorder-net
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8082/actuator/health"]
-      interval: 15s
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health || exit 1"]
+      interval: 10s
       timeout: 5s
-      retries: 5
-      start_period: 60s
+      retries: 10
+      start_period: 300s
     restart: unless-stopped
     deploy:
       resources:
@@ -109,43 +43,6 @@ services:
           cpus: "1.0"
           memory: 768M
 
-  # ─── Inventory Service ────────────────────────────────────────────────────
-  inventory-service:
-    build:
-      context: ..
-      dockerfile: inventory-service/Dockerfile
-    image: fastorder/inventory-service:latest
-    container_name: fastorder-inventory
-    ports:
-      - "8083:8083"
-    environment:
-      SPRING_PROFILES_ACTIVE: docker
-      PG_INVENTORY_PASSWORD: ${PG_INVENTORY_PASSWORD}
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
-      RABBITMQ_USER: ${RABBITMQ_USER}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
-    depends_on:
-      postgres-inventory:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    networks: [fastorder-net]
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8083/actuator/health"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          cpus: "1.0"
-          memory: 768M
-
-  # ─── Kitchen Service ──────────────────────────────────────────────────────
   kitchen-service:
     build:
       context: ..
@@ -157,20 +54,23 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: docker
       PG_KITCHEN_PASSWORD: ${PG_KITCHEN_PASSWORD}
-      RABBITMQ_USER: ${RABBITMQ_USER}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      SPRING_RABBITMQ_HOST: fastorder-rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: fastorder
+      SPRING_RABBITMQ_PASSWORD: fastorder
     depends_on:
       postgres-kitchen:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-    networks: [fastorder-net]
+    networks:
+      - fastorder-net
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8084/actuator/health"]
-      interval: 15s
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8084/actuator/health || exit 1"]
+      interval: 10s
       timeout: 5s
-      retries: 5
-      start_period: 60s
+      retries: 10
+      start_period: 300s
     restart: unless-stopped
     deploy:
       resources:
@@ -178,7 +78,6 @@ services:
           cpus: "0.5"
           memory: 512M
 
-  # ─── Notification Service ─────────────────────────────────────────────────
   notification-service:
     build:
       context: ..
@@ -190,10 +89,12 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: docker
       PG_NOTIFICATION_PASSWORD: ${PG_NOTIFICATION_PASSWORD}
-      RABBITMQ_USER: ${RABBITMQ_USER}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       MAIL_HOST: mailhog
       MAIL_PORT: 1025
+      SPRING_RABBITMQ_HOST: fastorder-rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: fastorder
+      SPRING_RABBITMQ_PASSWORD: fastorder
     depends_on:
       postgres-notification:
         condition: service_healthy
@@ -201,13 +102,14 @@ services:
         condition: service_healthy
       mailhog:
         condition: service_started
-    networks: [fastorder-net]
+    networks:
+      - fastorder-net
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8085/actuator/health"]
-      interval: 15s
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8085/actuator/health || exit 1"]
+      interval: 10s
       timeout: 5s
-      retries: 5
-      start_period: 60s
+      retries: 10
+      start_period: 300s
     restart: unless-stopped
     deploy:
       resources:

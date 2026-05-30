@@ -73,7 +73,7 @@ public class OrderService {
         });
 
         // 5. Persistir orden
-        Order saved = orderRepository.save(order);
+        Order saved = orderRepository.saveAndFlush(order);
 
         // 6. Escribir OutboxEvent en la MISMA transacción
         // Esto garantiza que si el broker cae, el relay retoma el evento al reiniciar

@@ -1,0 +1,342 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_PROMETHEUS",
+      "label": "Prometheus",
+      "description": "",
+      "type": "datasource",
+      "pluginId": "prometheus",
+      "pluginName": "Prometheus"
+    }
+  ],
+  "__requires": [
+    { "type": "grafana", "id": "grafana", "name": "Grafana", "version": "10.0.0" },
+    { "type": "datasource", "id": "prometheus", "name": "Prometheus", "version": "1.0.0" },
+    { "type": "panel", "id": "stat", "name": "Stat", "version": "" },
+    { "type": "panel", "id": "timeseries", "name": "Time series", "version": "" },
+    { "type": "panel", "id": "barchart", "name": "Bar chart", "version": "" }
+  ],
+  "annotations": { "list": [] },
+  "description": "FastOrder HA — Order Service: transiciones de estado, Saga, outbox y consumidores",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "id": 100,
+      "title": "Overview — Saga de Pedidos",
+      "type": "row"
+    },
+
+    {
+      "id": 1,
+      "title": "Pedidos Confirmados/min",
+      "type": "stat",
+      "description": "Tasa de pedidos que pasaron PENDING → CONFIRMED (stock reservado exitosamente).",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "rate(order_state_transitions_total{to=\"CONFIRMED\"}[5m]) * 60",
+          "legendFormat": "confirmados/min",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "area"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "yellow", "value": 0.5 },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        }
+      }
+    },
+
+    {
+      "id": 2,
+      "title": "Pedidos Listos/min",
+      "type": "stat",
+      "description": "Tasa de pedidos completados (IN_PREPARATION → READY). Saga completa exitosa.",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "rate(order_state_transitions_total{to=\"READY\"}[5m]) * 60",
+          "legendFormat": "listos/min",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "area"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "yellow", "value": 0.5 },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        }
+      }
+    },
+
+    {
+      "id": 3,
+      "title": "Pedidos Cancelados/min",
+      "type": "stat",
+      "description": "Tasa de cancelaciones (PENDING → CANCELLED). Incluye stock insuficiente y cancelaciones manuales.",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "rate(order_state_transitions_total{to=\"CANCELLED\"}[5m]) * 60",
+          "legendFormat": "cancelados/min",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "area"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 5 },
+              { "color": "red", "value": 20 }
+            ]
+          }
+        }
+      }
+    },
+
+    {
+      "id": 4,
+      "title": "Outbox Pendiente",
+      "type": "stat",
+      "description": "Eventos pendientes de publicar a RabbitMQ. Alerta si > 200.",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "order_outbox_pending_count",
+          "legendFormat": "pendiente",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "area"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 50 },
+              { "color": "red", "value": 200 }
+            ]
+          }
+        }
+      }
+    },
+
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+      "id": 101,
+      "title": "Transiciones de Estado — Saga Choreography",
+      "type": "row"
+    },
+
+    {
+      "id": 5,
+      "title": "Transiciones por Estado (rate 5m)",
+      "type": "timeseries",
+      "description": "Flujo de estados del pedido a lo largo del tiempo. En equilibrio: PENDING ≈ CONFIRMED ≈ IN_PREPARATION ≈ READY.",
+      "gridPos": { "h": 8, "w": 14, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "rate(order_state_transitions_total{to=\"CONFIRMED\"}[5m])",
+          "legendFormat": "→ CONFIRMED",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(order_state_transitions_total{to=\"IN_PREPARATION\"}[5m])",
+          "legendFormat": "→ IN_PREPARATION",
+          "refId": "B"
+        },
+        {
+          "expr": "rate(order_state_transitions_total{to=\"READY\"}[5m])",
+          "legendFormat": "→ READY",
+          "refId": "C"
+        },
+        {
+          "expr": "rate(order_state_transitions_total{to=\"CANCELLED\"}[5m])",
+          "legendFormat": "→ CANCELLED",
+          "refId": "D"
+        }
+      ],
+      "options": {
+        "legend": { "displayMode": "table", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "fieldConfig": {
+        "defaults": { "unit": "reqps", "custom": { "lineWidth": 2 } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "→ READY" }, "properties": [ { "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } } ] },
+          { "matcher": { "id": "byName", "options": "→ CANCELLED" }, "properties": [ { "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } } ] },
+          { "matcher": { "id": "byName", "options": "→ CONFIRMED" }, "properties": [ { "id": "color", "value": { "fixedColor": "blue", "mode": "fixed" } } ] },
+          { "matcher": { "id": "byName", "options": "→ IN_PREPARATION" }, "properties": [ { "id": "color", "value": { "fixedColor": "orange", "mode": "fixed" } } ] }
+        ]
+      }
+    },
+
+    {
+      "id": 6,
+      "title": "Latencia p99 por Consumer",
+      "type": "timeseries",
+      "description": "Percentil 99 de latencia de procesamiento por consumer AMQP. SLO: < 3s por consumer.",
+      "gridPos": { "h": 8, "w": 10, "x": 14, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(order_processing_time_seconds_bucket[5m])) by (consumer, le)) * 1000",
+          "legendFormat": "p99 {{consumer}}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": { "displayMode": "table", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": { "lineWidth": 2 },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 1000 },
+              { "color": "red", "value": 3000 }
+            ]
+          }
+        }
+      }
+    },
+
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 },
+      "id": 102,
+      "title": "Consumidores — Errores y Reintentos",
+      "type": "row"
+    },
+
+    {
+      "id": 7,
+      "title": "Fallos por Consumer y Razon",
+      "type": "timeseries",
+      "description": "Fallos clasificados. 'optimistic_lock' es normal bajo carga. 'order_not_found' indica race condition grave.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 15 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "sum(rate(order_consumer_failures_total[5m])) by (consumer, reason)",
+          "legendFormat": "{{consumer}} — {{reason}}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": { "displayMode": "table", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "fieldConfig": {
+        "defaults": { "unit": "reqps", "custom": { "lineWidth": 2 } }
+      }
+    },
+
+    {
+      "id": 8,
+      "title": "DLQ y Idempotencia",
+      "type": "timeseries",
+      "description": "Mensajes a DLQ (error permanente) vs ya_procesados (idempotencia normal).",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 15 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "sum(rate(order_dlq_messages_total[5m])) by (consumer)",
+          "legendFormat": "DLQ — {{consumer}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(order_already_processed_total[5m])) by (consumer)",
+          "legendFormat": "ya_procesado — {{consumer}}",
+          "refId": "B"
+        }
+      ],
+      "options": {
+        "legend": { "displayMode": "table", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "fieldConfig": {
+        "defaults": { "unit": "reqps", "custom": { "lineWidth": 2 } }
+      }
+    }
+
+  ],
+
+  "refresh": "30s",
+  "schemaVersion": 38,
+  "tags": ["fastorder", "order"],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 0,
+        "includeAll": false,
+        "name": "DS_PROMETHEUS",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": { "from": "now-1h", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Order Service — FastOrder HA",
+  "uid": "fastorder-order",
+  "version": 1
+}

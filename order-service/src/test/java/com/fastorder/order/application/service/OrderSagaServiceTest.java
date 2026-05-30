@@ -65,8 +65,6 @@ class OrderSagaServiceTest {
     @DisplayName("handleStockReserved: PENDING→CONFIRMED escribe outbox ORDER_CONFIRMED")
     void handleStockReserved_pendingOrder_transitionsAndWritesOutbox() {
         when(orderRepository.findById(orderId)).thenReturn(Optional.of(pendingOrder));
-        when(outboxEventRepository.existsByAggregateIdAndEventType(orderId, "ORDER_CONFIRMED"))
-                .thenReturn(false);
         when(outboxEventRepository.save(any())).thenReturn(null);
         when(orderRepository.save(any())).thenReturn(pendingOrder);
 
@@ -93,12 +91,10 @@ class OrderSagaServiceTest {
     }
 
     @Test
-    @DisplayName("handleStockReserved: orden ya CONFIRMED + outbox escrito → ALREADY_PROCESSED")
-    void handleStockReserved_alreadyConfirmed_withOutbox_returnsAlreadyProcessed() {
+    @DisplayName("handleStockReserved: orden ya CONFIRMED → ALREADY_PROCESSED")
+    void handleStockReserved_alreadyConfirmed_returnsAlreadyProcessed() {
         Order confirmedOrder = buildOrder(orderId, OrderStatus.CONFIRMED);
         when(orderRepository.findById(orderId)).thenReturn(Optional.of(confirmedOrder));
-        when(outboxEventRepository.existsByAggregateIdAndEventType(orderId, "ORDER_CONFIRMED"))
-                .thenReturn(true);
 
         StockReservedEvent event = StockReservedEvent.builder()
                 .orderId(orderId).correlationId("corr-123").build();

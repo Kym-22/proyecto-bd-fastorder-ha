@@ -26,7 +26,8 @@ services:
       - prometheus-data:/prometheus
     ports:
       - "9090:9090"
-    networks: [fastorder-net]
+    networks:
+      - fastorder-net
     restart: unless-stopped
     deploy:
       resources:
@@ -51,10 +52,36 @@ services:
       - "3000:3000"
     depends_on:
       - prometheus
-    networks: [fastorder-net]
+    networks:
+      - fastorder-net
     restart: unless-stopped
     deploy:
       resources:
         limits:
           cpus: "0.5"
           memory: 256M
+
+  # ─── Redis Exporter ───────────────────────────────────────────────────────
+  redis-exporter:
+    image: oliver006/redis_exporter:latest
+    container_name: fastorder-redis-exporter
+    environment:
+      REDIS_ADDR: redis://fastorder-redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    ports:
+      - "9121:9121"
+    networks:
+      - fastorder-net
+    restart: unless-stopped
+
+  # ─── PostgreSQL Exporter ──────────────────────────────────────────────────
+  postgres-exporter-menu:
+    image: prometheuscommunity/postgres-exporter:latest
+    container_name: fastorder-postgres-exporter-menu
+    environment:
+      DATA_SOURCE_NAME: "postgresql://menu_user:${PG_MENU_PASSWORD}@pg-menu:5432/menu_db?sslmode=disable"
+    ports:
+      - "9187:9187"
+    networks:
+      - fastorder-net
+    restart: unless-stopped

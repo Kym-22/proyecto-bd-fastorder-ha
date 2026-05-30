@@ -34,6 +34,4 @@ logs/
 # ─── k6 resultados ───────────────────────────────────────────
 infrastructure/k6/results/
 
-.vscode/
-.claude/
 .fake

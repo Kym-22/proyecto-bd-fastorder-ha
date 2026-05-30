@@ -1,0 +1,405 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_PROMETHEUS",
+      "label": "Prometheus",
+      "description": "",
+      "type": "datasource",
+      "pluginId": "prometheus",
+      "pluginName": "Prometheus"
+    }
+  ],
+  "__requires": [
+    { "type": "grafana", "id": "grafana", "name": "Grafana", "version": "10.0.0" },
+    { "type": "datasource", "id": "prometheus", "name": "Prometheus", "version": "1.0.0" },
+    { "type": "panel", "id": "stat", "name": "Stat", "version": "" },
+    { "type": "panel", "id": "timeseries", "name": "Time series", "version": "" }
+  ],
+  "annotations": { "list": [] },
+  "description": "FastOrder HA — Vista del flujo Saga completo: order → inventory → kitchen → notification",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "id": 100,
+      "title": "Flujo de Pedidos — End-to-End",
+      "type": "row"
+    },
+
+    {
+      "id": 1,
+      "title": "Pedidos creados/min",
+      "type": "stat",
+      "description": "Pedidos creados por la API (order.created publicado).",
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "rate(order_state_transitions_total{to=\"CONFIRMED\"}[5m]) * 60",
+          "legendFormat": "PENDING→CONFIRMED/min",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "area"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 0.1 }
+            ]
+          }
+        }
+      }
+    },
+
+    {
+      "id": 2,
+      "title": "Stock reservado/min",
+      "type": "stat",
+      "description": "Tasa de reservas exitosas (inventory-service).",
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "sum(rate(inventory_stock_reservations_total{result=\"success\"}[5m])) * 60",
+          "legendFormat": "reservas/min",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "area"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 0.1 }
+            ]
+          }
+        }
+      }
+    },
+
+    {
+      "id": 3,
+      "title": "Tickets cocina/min",
+      "type": "stat",
+      "description": "Tickets de cocina creados (kitchen-service procesando order.confirmed).",
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "rate(kitchen_tickets_created_total[5m]) * 60",
+          "legendFormat": "tickets/min",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "area"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 0.1 }
+            ]
+          }
+        }
+      }
+    },
+
+    {
+      "id": 4,
+      "title": "Pedidos listos/min",
+      "type": "stat",
+      "description": "Saga completa: pedidos que llegaron al estado READY.",
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "rate(order_state_transitions_total{to=\"READY\"}[5m]) * 60",
+          "legendFormat": "listos/min",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "area"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 0.1 }
+            ]
+          }
+        }
+      }
+    },
+
+    {
+      "id": 5,
+      "title": "Cancelados/min",
+      "type": "stat",
+      "description": "Pedidos cancelados (stock insuficiente u otras razones).",
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "rate(order_state_transitions_total{to=\"CANCELLED\"}[5m]) * 60",
+          "legendFormat": "cancelados/min",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "area"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 5 },
+              { "color": "red", "value": 20 }
+            ]
+          }
+        }
+      }
+    },
+
+    {
+      "id": 6,
+      "title": "Stock insuficiente/min",
+      "type": "stat",
+      "description": "Pedidos rechazados por falta de stock (inventory-service).",
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "rate(inventory_stock_insufficient_total[5m]) * 60",
+          "legendFormat": "insuficiente/min",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "area"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 10 },
+              { "color": "red", "value": 30 }
+            ]
+          }
+        }
+      }
+    },
+
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+      "id": 101,
+      "title": "Throughput Comparado — Todos los Servicios",
+      "type": "row"
+    },
+
+    {
+      "id": 7,
+      "title": "Flujo Saga: Tasa por Etapa (rate 5m)",
+      "type": "timeseries",
+      "description": "Las tasas de cada etapa del Saga deben converger con una diferencia temporal (latencia de procesamiento). Una divergencia persistente indica una etapa bloqueada.",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "rate(order_state_transitions_total{to=\"CONFIRMED\"}[5m])",
+          "legendFormat": "1. PENDING→CONFIRMED (stock ok)",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(inventory_stock_reservations_total{result=\"success\"}[5m]))",
+          "legendFormat": "1b. inventory: reservas ok",
+          "refId": "B"
+        },
+        {
+          "expr": "rate(kitchen_tickets_created_total[5m])",
+          "legendFormat": "2. kitchen: ticket creado",
+          "refId": "C"
+        },
+        {
+          "expr": "rate(kitchen_tickets_completed_total[5m])",
+          "legendFormat": "3. kitchen: ticket completado",
+          "refId": "D"
+        },
+        {
+          "expr": "rate(order_state_transitions_total{to=\"READY\"}[5m])",
+          "legendFormat": "4. READY (Saga completa)",
+          "refId": "E"
+        },
+        {
+          "expr": "rate(order_state_transitions_total{to=\"CANCELLED\"}[5m])",
+          "legendFormat": "X. CANCELLED (fallo Saga)",
+          "refId": "F"
+        }
+      ],
+      "options": {
+        "legend": { "displayMode": "table", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "fieldConfig": {
+        "defaults": { "unit": "reqps", "custom": { "lineWidth": 2 } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "4. READY (Saga completa)" }, "properties": [ { "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } } ] },
+          { "matcher": { "id": "byName", "options": "X. CANCELLED (fallo Saga)" }, "properties": [ { "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } } ] }
+        ]
+      }
+    },
+
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 15 },
+      "id": 102,
+      "title": "Outbox Relay — Todos los Servicios",
+      "type": "row"
+    },
+
+    {
+      "id": 8,
+      "title": "Outbox Pendiente por Servicio",
+      "type": "timeseries",
+      "description": "Eventos outbox PENDING en cada servicio. Un crecimiento sostenido indica RabbitMQ caído o relay atrasado.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "order_outbox_pending_count",
+          "legendFormat": "order-service",
+          "refId": "A"
+        },
+        {
+          "expr": "inventory_outbox_pending_count",
+          "legendFormat": "inventory-service",
+          "refId": "B"
+        },
+        {
+          "expr": "kitchen_outbox_pending_count",
+          "legendFormat": "kitchen-service",
+          "refId": "C"
+        }
+      ],
+      "options": {
+        "legend": { "displayMode": "table", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": { "lineWidth": 2 },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 50 },
+              { "color": "red", "value": 200 }
+            ]
+          }
+        }
+      }
+    },
+
+    {
+      "id": 9,
+      "title": "DLQ por Servicio",
+      "type": "timeseries",
+      "description": "Mensajes enviados a DLQ en todos los servicios. Cualquier mensaje en DLQ requiere investigacion.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "sum(rate(order_dlq_messages_total[5m])) by (consumer)",
+          "legendFormat": "order — {{consumer}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(inventory_dlq_messages_total[5m])) by (consumer)",
+          "legendFormat": "inventory — {{consumer}}",
+          "refId": "B"
+        },
+        {
+          "expr": "sum(rate(kitchen_dlq_messages_total[5m])) by (consumer)",
+          "legendFormat": "kitchen — {{consumer}}",
+          "refId": "C"
+        }
+      ],
+      "options": {
+        "legend": { "displayMode": "table", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "fieldConfig": {
+        "defaults": { "unit": "reqps", "custom": { "lineWidth": 2 } }
+      }
+    }
+
+  ],
+
+  "refresh": "30s",
+  "schemaVersion": 38,
+  "tags": ["fastorder", "saga", "overview"],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 0,
+        "includeAll": false,
+        "name": "DS_PROMETHEUS",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": { "from": "now-1h", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Saga Flow — FastOrder HA (Overview)",
+  "uid": "fastorder-saga",
+  "version": 1
+}

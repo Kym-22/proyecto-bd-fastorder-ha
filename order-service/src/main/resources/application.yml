@@ -64,9 +64,8 @@ spring:
 
   datasource:
     url: jdbc:postgresql://localhost:5433/order_db
-    username: postgres
-    password: postgres123
-
+    username: order_user
+    password: ${PG_ORDER_PASSWORD:order_secret_2024}
     hikari:
       maximum-pool-size: 5
       minimum-idle: 1
@@ -76,28 +75,25 @@ spring:
     redis:
       host: localhost
       port: 6379
+      password: ${REDIS_PASSWORD:redis_secret_2024}
       timeout: 2000ms
 
   rabbitmq:
-    host: localhost
+    host: rabbitmq
     port: 5672
-    username: admin
-    password: admin123
+    username: fastorder
+    password: fastorder
     virtual-host: /
-
     listener:
       simple:
         acknowledge-mode: auto
-
         retry:
           enabled: true
           initial-interval: 500ms
           max-attempts: 3
           multiplier: 2.0
           max-interval: 10000ms
-
         default-requeue-rejected: false
-
     publisher-confirm-type: correlated
     publisher-returns: true
 
@@ -116,7 +112,6 @@ spring:
     url: jdbc:postgresql://postgres-order:5432/order_db
     username: order_user
     password: ${PG_ORDER_PASSWORD}
-
     hikari:
       maximum-pool-size: 10
       minimum-idle: 2
@@ -133,23 +128,19 @@ spring:
   rabbitmq:
     host: rabbitmq
     port: 5672
-    username: ${RABBITMQ_USER}
-    password: ${RABBITMQ_PASSWORD}
-    virtual-host: fastorder
-
+    username: guest
+    password: guest
+    virtual-host: /
     listener:
       simple:
         acknowledge-mode: auto
-
         retry:
           enabled: true
           initial-interval: 500ms
           max-attempts: 3
           multiplier: 2.0
           max-interval: 10000ms
-
         default-requeue-rejected: false
-
     publisher-confirm-type: correlated
     publisher-returns: true
 

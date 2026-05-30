@@ -50,16 +50,17 @@ springdoc:
 # ─── Kitchen progression scheduler ─────────────────────────────────────────────
 kitchen:
   progression:
-    capacity: 5                 # max tickets IN_PROGRESS simultáneos por instancia
-    preparation-minutes: 2      # minutos en IN_PROGRESS antes de auto-completar
-    advance-delay-ms: 5000      # cada 5s avanza tickets IN_QUEUE→IN_PROGRESS
-    complete-delay-ms: 10000    # cada 10s completa tickets IN_PROGRESS→COMPLETED
+    capacity: 5
+    preparation-minutes: 2
+    advance-delay-ms: 5000
+    complete-delay-ms: 10000
 
 ---
 spring:
   config:
     activate:
       on-profile: local
+
   datasource:
     url: jdbc:postgresql://localhost:5435/kitchen_db
     username: kitchen_user
@@ -67,12 +68,13 @@ spring:
     hikari:
       maximum-pool-size: 5
       minimum-idle: 1
+
   rabbitmq:
     host: localhost
     port: 5672
-    username: ${RABBITMQ_USER:fastorder}
-    password: ${RABBITMQ_PASSWORD:rabbitmq_secret_2024}
-    virtual-host: fastorder
+    username: guest
+    password: guest
+    virtual-host: /
     listener:
       simple:
         acknowledge-mode: auto
@@ -92,6 +94,7 @@ spring:
   config:
     activate:
       on-profile: docker
+
   datasource:
     url: jdbc:postgresql://postgres-kitchen:5432/kitchen_db
     username: kitchen_user
@@ -99,12 +102,13 @@ spring:
     hikari:
       maximum-pool-size: 10
       minimum-idle: 2
+
   rabbitmq:
     host: rabbitmq
     port: 5672
-    username: ${RABBITMQ_USER}
-    password: ${RABBITMQ_PASSWORD}
-    virtual-host: fastorder
+    username: guest
+    password: guest
+    virtual-host: /
     listener:
       simple:
         acknowledge-mode: auto
